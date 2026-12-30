@@ -10,6 +10,29 @@ Instead of students navigating multiple disconnected processes, CampusFlow AI br
 
 ---
 
+## Try the request classifier offline
+
+The backend can ask Gemini to classify a student request. If no key is configured or the call fails, [the classifier](backend/app/services/ai/classifier.py) uses local keyword rules and marks the result with `fallback_used=True`. The rules assign a category, a department and a priority. Their fixed confidence values are heuristic scores.
+
+Run the [offline tests](backend/tests/test_classifier.py) in a fresh Python environment from the project root.
+
+```bash
+cd backend
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+| Example | Expected local result | What it checks |
+|---|---|---|
+| Placement | Placement | The letters “ac” inside a longer word should never route a placement request to hostel maintenance. |
+| I have feedback | General | The letters “fee” inside “feedback” should never trigger a finance request. |
+| Urgent fee refund | HIGH | The local score is 0.85. |
+| Fee emergency | CRITICAL | The 0.90 threshold takes precedence over HIGH. |
+
+These are synthetic regression cases. They verify known routing and priority failures. They do not measure accuracy on real student requests or call the hosted model. A useful next benchmark would compare the local rules with the hosted classifier on a separate labelled set, including mixed requests and paraphrases.
+
+---
+
 ## 🌟 Why CampusFlow AI?
 
 Students often face difficulties when dealing with:
@@ -78,29 +101,17 @@ Students often face difficulties when dealing with:
              └─────────────┼─────────────┘
                            ▼
                   Campus Service Flow
+```
 
-🛠️ Technology Stack
+## Technology stack
 
-Frontend
-React
-TypeScript
-Vite
-Tailwind CSS
-Backend
-Python
-FastAPI
-SQLite
-REST APIs
-AI
-AI/LLM Integration
-Intelligent Request Processing
-AI-Assisted Workflow Support
-Development Tools
-Git
-GitHub
-VS Code
+- React, TypeScript, Vite and Tailwind CSS for the frontend
+- Python, FastAPI and SQLite for request handling and persistence
+- Optional Gemini classification and a local keyword fallback
 
+## Repository structure
 
+```text
 Campusflow-AI/
 │
 ├── backend/
@@ -125,6 +136,7 @@ Campusflow-AI/
 │
 ├── .gitignore
 └── README.md
+```
 
 ### 🚀 CampusFlow AI Approach
 ```text

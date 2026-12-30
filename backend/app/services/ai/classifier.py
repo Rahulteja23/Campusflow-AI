@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 # Deterministic fallback rules
 FALLBACK_RULES = [
     {
-        "keywords": ["bonafide", "certificate", "degree", "transcript", "academic record", "character certificate", "migration certificate"],
+        "keywords": ["bonafide", "certificate", "certificates", "degree", "transcript", "transcripts", "academic record", "character certificate", "migration certificate"],
         "intent": "Certificate Request",
         "category": "Certificate",
         "department": "Academic Administration",
@@ -27,7 +27,7 @@ FALLBACK_RULES = [
         "required_action": "Academic Officer Approval",
     },
     {
-        "keywords": ["fee", "payment", "outstanding", "receipt", "refund", "challan", "scholarship fee", "tuition"],
+        "keywords": ["fee", "fees", "payment", "payments", "outstanding", "receipt", "receipts", "refund", "refunds", "challan", "scholarship fee", "tuition"],
         "intent": "Fee Issue Resolution",
         "category": "Finance",
         "department": "Finance",
@@ -38,7 +38,7 @@ FALLBACK_RULES = [
         "required_action": "Finance Officer Verification",
     },
     {
-        "keywords": ["hostel", "room", "fan", "electricity", "water", "mess", "warden", "maintenance", "bed", "ac", "air conditioning", "bathroom"],
+        "keywords": ["hostel", "rooms", "room", "fan", "fans", "electricity", "water", "mess", "warden", "maintenance", "bed", "ac", "air conditioning", "bathroom"],
         "intent": "Hostel Maintenance Request",
         "category": "Hostel",
         "department": "Hostel Administration",
@@ -49,7 +49,7 @@ FALLBACK_RULES = [
         "required_action": "Maintenance Team Assignment",
     },
     {
-        "keywords": ["exam", "examination", "result", "grade", "marks", "reevaluation", "hall ticket", "admit card", "backlog"],
+        "keywords": ["exam", "exams", "examination", "examinations", "result", "results", "grade", "grades", "marks", "reevaluation", "hall ticket", "admit card", "backlog"],
         "intent": "Examination Query",
         "category": "Examination",
         "department": "Examination",
@@ -60,7 +60,7 @@ FALLBACK_RULES = [
         "required_action": "Examination Officer Review",
     },
     {
-        "keywords": ["placement", "internship", "job", "company", "interview", "offer letter", "placement cell"],
+        "keywords": ["placement", "placements", "internship", "internships", "job", "jobs", "company", "interview", "interviews", "offer letter", "placement cell"],
         "intent": "Placement Assistance",
         "category": "Placement",
         "department": "Placement",
@@ -74,6 +74,7 @@ FALLBACK_RULES = [
 
 URGENCY_KEYWORDS = {
     "urgent": 0.20,
+    "urgently": 0.20,
     "immediately": 0.20,
     "asap": 0.20,
     "emergency": 0.25,
@@ -82,6 +83,8 @@ URGENCY_KEYWORDS = {
     "today": 0.15,
     "deadline": 0.12,
     "exam": 0.10,
+    "exams": 0.10,
+    "examination": 0.10,
     "scholarship": 0.12,
     "interview": 0.10,
     "three days": 0.08,
@@ -89,15 +92,20 @@ URGENCY_KEYWORDS = {
 }
 
 
+def _matches(text: str, keyword: str) -> bool:
+    """Match whole phrases so 'ac' cannot turn 'placement' into a hostel request."""
+    return re.search(r"\b" + re.escape(keyword) + r"\b", text) is not None
+
+
 def _fallback_classify(description: str) -> AIAnalysisResult:
-    text = description.lower()
+    text = " ".join(description.lower().split())
 
     # Find best matching rule
     best_match = None
     best_score = 0
 
     for rule in FALLBACK_RULES:
-        score = sum(1 for kw in rule["keywords"] if kw in text)
+        score = sum(1 for kw in rule["keywords"] if _matches(text, kw))
         if score > best_score:
             best_score = score
             best_match = rule
@@ -118,15 +126,16 @@ def _fallback_classify(description: str) -> AIAnalysisResult:
     # Boost urgency based on urgency keywords
     urgency = best_match["urgency_score"]
     for kw, boost in URGENCY_KEYWORDS.items():
-        if kw in text:
+        if _matches(text, kw):
             urgency = min(urgency + boost, 0.99)
 
     # Escalate priority for very urgent requests
     priority = best_match["priority"]
-    if urgency >= 0.85:
-        priority = "HIGH"
-    elif urgency >= 0.90:
+    urgency = round(urgency, 2)
+    if urgency >= 0.90:
         priority = "CRITICAL"
+    elif urgency >= 0.85:
+        priority = "HIGH"
 
     return AIAnalysisResult(
         intent=best_match["intent"],
