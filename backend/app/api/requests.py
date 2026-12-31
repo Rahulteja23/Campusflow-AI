@@ -2,15 +2,25 @@ import json
 import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.models.request import Request, RequestStatus, Priority
-from app.models.user import User, UserRole
 from app.models.audit import AuditLog
-from app.schemas.request import RequestCreate, RequestOut, RequestUpdate, WorkflowActionRequest
-from app.services.deps import get_current_user, require_student, require_officer, require_admin
+from app.models.request import Priority, Request, RequestStatus
+from app.models.user import User, UserRole
+from app.schemas.request import (
+    RequestCreate,
+    RequestOut,
+    RequestUpdate,
+    WorkflowActionRequest,
+)
+from app.services.deps import (
+    get_current_user,
+    require_officer,
+    require_student,
+)
 from app.services.workflow.mock_orchestrator import MockWorkflowOrchestrator
 
 router = APIRouter(prefix="/api/requests", tags=["requests"])
@@ -174,6 +184,11 @@ async def classify_request(
     if not req:
         raise HTTPException(status_code=404, detail="Request not found")
 
+    if current_user.role == UserRole.STUDENT and req.student_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if req.status != RequestStatus.SUBMITTED:
+        raise HTTPException(status_code=409, detail="Request has already been processed")
+
     result = await ai_classify(req.description)
 
     req.intent = result.intent
@@ -195,14 +210,16 @@ async def classify_request(
     await orchestrator.route_case(req.id, result.department, result.priority)
     await orchestrator.start_workflow(req.id, result.category)
 
-    # Assign to an available officer
-    officer = db.query(User).filter(
-        User.role == UserRole.OFFICER
-    ).first()
+    # Keep the request in the routed queue if the department has no officer.
+    officer = (
+        db.query(User)
+        .filter(User.role == UserRole.OFFICER, User.department == result.department)
+        .order_by(User.id)
+        .first()
+    )
+    req.assigned_officer = officer.id if officer else None
     if officer:
-        req.assigned_officer = officer.id
         req.status = RequestStatus.PENDING_APPROVAL
-        db.commit()
 
     audit = AuditLog(
         id=str(uuid.uuid4()),

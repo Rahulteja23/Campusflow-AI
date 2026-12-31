@@ -1,255 +1,65 @@
-# 🚀 CampusFlow AI
+# CampusFlow AI
 
-## AI-Powered Student Grievance & Academic-Service Orchestration System
+A student describes a problem in plain language. The portal assigns a department and priority, starts a workflow and records the decision so the student and staff can track it. This four-person project uses **FastAPI, SQLite, React and TypeScript**.
 
-> **Turning campus problems into intelligent, trackable, and actionable solutions.**
+[Student form](frontend/src/pages/student/SubmitRequest.tsx) · [Request API](backend/app/api/requests.py) · [Classifier](backend/app/services/ai/classifier.py) · [Workflow templates](backend/app/services/workflow/orchestrator.py) · [Tests](backend/tests)
 
-CampusFlow AI is an AI-driven platform designed to streamline student grievances and academic-service requests through intelligent orchestration, structured workflows, and centralized communication.
+## Follow a request through the system
 
-Instead of students navigating multiple disconnected processes, CampusFlow AI brings requests into a unified system where they can be submitted, tracked, prioritized, and routed toward the appropriate resolution.
+Take the message *“I need a refund of my fees.”* Local rules select Finance. The API creates the Finance workflow, records a deadline and sends an in-app notification. Only an officer in Finance is eligible for assignment. If there is no match, the request stays in the routed queue without an assigned officer.
 
----
+```mermaid
+flowchart TD
+    A["Student submits a request"] --> B{"Model configured?"}
+    B -->|Yes| C["Check model output"]
+    B -->|No| D["Local keyword rules"]
+    C -->|Invalid or unavailable| D
+    C -->|Valid| E["Save decision and deadline"]
+    D --> E
+    E --> F["Create workflow and notify student"]
+    F --> G{"Matching officer?"}
+    G -->|Yes| H["Pending approval"]
+    G -->|No| I["Await assignment"]
+```
 
-## Try the request classifier offline
+## Run the backend checks
 
-The backend can ask Gemini to classify a student request. If no key is configured or the call fails, [the classifier](backend/app/services/ai/classifier.py) uses local keyword rules and marks the result with `fallback_used=True`. The rules assign a category, a department and a priority. Their fixed confidence values are heuristic scores.
-
-Run the [offline tests](backend/tests/test_classifier.py) in a fresh Python environment from the project root.
+Use a fresh Python 3.12 environment. Run these commands from the repository root. The tests use synthetic inputs, simulated model replies and an in-memory SQLite database. They need no API key, browser or seed data.
 
 ```bash
 cd backend
 python -m pip install -r requirements.txt
+python -m pip check
 python -m unittest discover -s tests -v
 ```
 
-| Example | Expected local result | What it checks |
-|---|---|---|
-| Placement | Placement | The letters “ac” inside a longer word should never route a placement request to hostel maintenance. |
-| I have feedback | General | The letters “fee” inside “feedback” should never trigger a finance request. |
-| Urgent fee refund | HIGH | The local score is 0.85. |
-| Fee emergency | CRITICAL | The 0.90 threshold takes precedence over HIGH. |
+| Check | Expected behavior |
+|---|---|
+| [Local rules](backend/tests/test_classifier.py) | “Placement” avoids the hostel AC rule. “Feedback” avoids the fee rule. Urgent fee refunds cross the HIGH threshold at 0.85. |
+| [Model responses](backend/tests/test_model_response.py) | Missing fields, mismatched departments, invalid scores and provider timeouts trigger local routing. An empty object cannot supply a confidence score. |
+| [Request workflow](backend/tests/test_routing_workflow.py) | A fee request reaches the Finance officer even when an academic officer appears first. The test reads back workflow steps, deadline, audit record and notification. |
 
-These are synthetic regression cases. They verify known routing and priority failures. They do not measure accuracy on real student requests or call the hosted model. A useful next benchmark would compare the local rules with the hosted classifier on a separate labelled set, including mixed requests and paraphrases.
+The [GitHub Actions workflow](.github/workflows/route-checks.yml) runs these checks on the review branch and on pull requests to main.
 
----
+## How classification works
 
-## 🌟 Why CampusFlow AI?
+- **Offline.** Without a key, the classifier counts whole-word and phrase matches. Ties favor the first matching rule. Unmatched requests go to General for review. Rule confidence values are fixed heuristics.
+- **Optional model.** The adapter uses the Gemini SDK. To try it, configure `GEMINI_API_KEY` and a model available to your account in `GEMINI_MODEL` outside version control. With a key, the request text goes to the provider. Use synthetic examples. Live model availability and accuracy are unverified.
+- **Validation.** The provider has a 12-second deadline. A reply must include the complete decision, a permitted category and department pair, a valid priority and deadline, and finite scores in the range 0–1. On failure, the classifier reuses the original request and sets `fallback_used` to true.
 
-Students often face difficulties when dealing with:
+## What this prototype demonstrates
 
-- 📢 Academic grievances
-- 🏫 Campus service requests
-- 👨‍🏫 Faculty or department-related issues
-- 📋 Tracking the status of submitted requests
-- 🔄 Following up with multiple departments
-- ⏳ Delays caused by disconnected workflows
+The tests check application behavior with simulated provider responses. They cannot establish routing accuracy on real campus requests. The [workflow service](backend/app/services/workflow/mock_orchestrator.py) runs locally. There is no live NewgenONE connection. Officer selection currently uses the first matching ID, with no load balancing. Departments without an officer need manual follow-up.
 
-### Our Vision
+The [student dashboard](frontend/src/pages/student/Dashboard.tsx), [officer queue](frontend/src/pages/officer/RequestsList.tsx) and [admin audit history](frontend/src/pages/admin/AuditHistory.tsx) provide role-specific views. API tests replace the signed-in user with a synthetic user and exercise the request routes directly. They leave authentication and the browser UI outside the test scope.
 
-> **One platform. One workflow. Smarter campus services.**
+## Team
 
----
+| Team member | Role |
+|---|---|
+| Rahul Teja | Team lead and developer, AI/ML and full-stack development |
+| Sudeeksha | Lead custodian, project development and collaboration |
+| Prachetha | Lead custodian, project development and collaboration |
+| Srujan | Lead custodian, project development and collaboration |
 
-## ✨ Key Features
-
-- 🤖 **AI-Assisted Intelligence** — Helps understand and process student requests.
-- 🎫 **Smart Grievance Management** — Submit and track grievances through structured workflows.
-- 🔄 **Service Orchestration** — Organizes and routes requests toward appropriate services.
-- 📊 **Centralized Dashboard** — Provides a unified view of requests, statuses, and activities.
-- 👥 **Role-Based Experience** — Supports different campus stakeholders and responsibilities.
-- 🔐 **Secure Configuration** — Uses environment variables for sensitive credentials.
-- 🗄️ **Structured Backend** — Handles APIs, application logic, data models, and services.
-
----
-
-## 🧠 How It Works
-
-**Submit → Understand → Route → Resolve → Track**
-
-1. Student submits a grievance or service request.
-2. CampusFlow AI processes and understands the request.
-3. The request is classified and organized.
-4. The workflow is routed toward the relevant department or service.
-5. The request is processed toward resolution.
-6. The student can track the progress.
-
----
-
-## 🏗️ System Architecture
-
-```text
-                 ┌────────────────────┐
-                 │      Students      │
-                 └─────────┬──────────┘
-                           │
-                           ▼
-                 ┌────────────────────┐
-                 │   Frontend Web App │
-                 │ React + TypeScript │
-                 └─────────┬──────────┘
-                           │
-                           ▼
-                 ┌────────────────────┐
-                 │    Backend API     │
-                 │      FastAPI       │
-                 └─────────┬──────────┘
-                           │
-             ┌─────────────┼─────────────┐
-             ▼             ▼             ▼
-        Database      AI Services    Core Services
-             │             │             │
-             └─────────────┼─────────────┘
-                           ▼
-                  Campus Service Flow
-```
-
-## Technology stack
-
-- React, TypeScript, Vite and Tailwind CSS for the frontend
-- Python, FastAPI and SQLite for request handling and persistence
-- Optional Gemini classification and a local keyword fallback
-
-## Repository structure
-
-```text
-Campusflow-AI/
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── database/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── config.py
-│   │   └── main.py
-│   │
-│   ├── requirements.txt
-│   └── seed.py
-│
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   ├── package.json
-│   ├── package-lock.json
-│   └── vite.config.ts
-│
-├── .gitignore
-└── README.md
-```
-
-### 🚀 CampusFlow AI Approach
-```text
-Student ➔ CampusFlow AI ➔ Understand Request ➔ Orchestrate Workflow ➔ Track Progress ➔ Resolution
-```
-# 💡 What Makes CampusFlow AI Different?
-
-**CampusFlow AI is not designed simply as a chatbot.**  
-The goal is to use AI as part of an end-to-end workflow.
-
-## 🔄 Workflow Comparison
-
-### ❌ Traditional Approach
-```mermaid
-graph TD
-    A[Student] --> B[Find Department]
-    B --> C[Submit Request]
-    C --> D[Wait]
-    D --> E[Follow Up]
-    E --> F[Find Status]
-    F --> G[Resolution]
-```
-
-### 🚀 CampusFlow AI Approach
-```mermaid
-graph TD
-    A[Student] --> B[CampusFlow AI]
-    B --> C[Understand Request]
-    C --> D[Orchestrate Workflow]
-    D --> E[Track Progress]
-    E --> F[Resolution]
-```
-# 🤝 Team Philosophy
-
-> **Ideas + Technology + Collaboration + Execution**
-
-We believe meaningful technology is built when people combine different perspectives, skills, and ideas to solve real-world problems.
-
----
-
-# 🔮 Future Scope
-
-*   **🎙️ Voice-based grievance submission**
-*   **🌐 Multilingual student support**
-*   **📱 Dedicated mobile application**
-*   **📈 Advanced administrative analytics**
-*   **🔔 Intelligent notifications**
-*   **🧠 Advanced AI-based classification**
-*   **🔗 Integration with existing campus systems**
-*   **📊 Predictive analysis of recurring campus issues**
-
----
-
-# 🔐 Security
-
-This repository is intended for development and demonstration purposes.
-
-> ⚠️ **Critical Rule:** Never commit the following sensitive files or credentials to version control:
-*   `.env` files
-*   API Keys
-*   Secret Keys
-*   Passwords
-*   Private Credentials
-
-*Note: Always use `.env.example` as your configuration template.*
-
----
-
-# 🌱 Our Vision
-
-CampusFlow AI is more than a software prototype. 
-
-Our goal is to explore how AI can become a practical layer between students and the complex systems they interact with every day.
-
-*   **Build smarter campuses.**
-*   **Simplify student experiences.**
-*   **Turn problems into actionable workflows.**
-
----
-
-# ⭐ Support the Project
-
-If you find CampusFlow AI interesting, consider supporting us by taking these actions:
-
-*   **⭐ Star** the repository
-*   **🍴 Fork** the project
-*   **💡 Share** new ideas
-*   **🐛 Report** outstanding issues
-*   **🤝 Contribute** high-impact improvements
-
----
-
-# 👨‍💻 Lead Custodians
-
-### 👤 Rahul Teja
-*   **Role:** Team Lead & Developer
-*   **Focus:** AI/ML • Full-Stack Development • Team Leadership
-
-### 👤 Sudeeksha
-*   **Role:** Lead Custodian
-*   **Focus:** Project Development • Collaboration
-
-### 👤 Prachetha
-*   **Role:** Lead Custodian
-*   **Focus:** Project Development • Collaboration
-
-### 👤 Srujan
-*   **Role:** Lead Custodian
-*   **Focus:** Project Development • Collaboration
-
----
-
-# 📜 License
-
-This project is currently intended for educational, experimental, and demonstration purposes.
-
+This project is intended for educational, experimental and demonstration use. Keep secrets and student data out of source control.

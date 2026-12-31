@@ -1,10 +1,12 @@
-from pydantic_settings import BaseSettings
 from typing import Optional
+
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./campusflow.db"
     SECRET_KEY: str = "campusflow-super-secret-key"
+    GEMINI_MODEL: str = "gemini-1.5-flash"
     GEMINI_API_KEY: Optional[str] = None
     NEWGEN_API_URL: Optional[str] = None
     NEWGEN_API_KEY: Optional[str] = None
